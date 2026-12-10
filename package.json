@@ -1,0 +1,18 @@
+{
+  "name": "ruralride",
+  "version": "1.0.0",
+  "description": "RuralRide - rural ride-sharing and parcel delivery platform (Alwar pilot)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "seed:supabase": "node --disable-warning=ExperimentalWarning src/seed-supabase.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/api.test.js test/supabase.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2"
+  }
+}

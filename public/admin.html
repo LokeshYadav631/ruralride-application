@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>RuralRide Admin</title>
+<style>
+:root{--g:#0a7d4f;--bg:#f2f5f3;--c:#fff;--t:#14211b;--m:#5b6b63;--b:#dbe4de;--r:#d92d20}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1512;--c:#17221c;--t:#eaf3ee;--m:#9db1a6;--b:#2b3b33}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--t)}
+nav{display:flex;gap:6px;flex-wrap:wrap;background:var(--g);padding:10px;position:sticky;top:0}nav b{color:#fff;margin-right:12px;align-self:center}
+nav button{background:#ffffff26;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}nav button.on{background:#fff;color:var(--g);font-weight:700}
+main{padding:14px;max-width:1200px;margin:auto}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:14px}.card h3{margin:0;font-size:26px}.card span{color:var(--m)}
+table{width:100%;border-collapse:collapse;background:var(--c);border-radius:12px;overflow:hidden;margin-top:10px;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid var(--b);text-align:left;vertical-align:top}th{background:#0a7d4f14}
+.wrap{overflow-x:auto}button.a{background:var(--g);color:#fff;border:0;border-radius:6px;padding:5px 9px;cursor:pointer;margin:1px}button.d{background:var(--r)}
+input,select,textarea{font:inherit;padding:8px;border:1px solid var(--b);border-radius:8px;background:var(--c);color:var(--t);margin:3px 0}
+.login{max-width:340px;margin:12vh auto}.login input{width:100%}img.doc{max-width:260px;border-radius:8px;display:block;margin:6px 0}#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;display:none}
+.pill{padding:2px 8px;border-radius:99px;background:#e6f4ec;color:#065c3a;font-size:12px}.pill.w{background:#fff3d6;color:#8a5a00}
+</style></head>
+<body><div id="root"></div><div id="toast"></div>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rs = (p) => '₹' + ((p || 0) / 100).toFixed(2);
+let token = localStorage.atoken, tab = 'dash', timer, cfg = {};
+const toast = (m) => { const e = $('#toast'); e.textContent = m; e.style.display = 'block'; setTimeout(() => (e.style.display = 'none'), 3000); };
+async function loadCfg() { try { cfg = await fetch('/api/config').then((r) => r.json()); } catch { cfg = {}; } }
+function sbNote() {
+  if (!cfg.supabase_enabled || cfg.supabase_reachable) return '';
+  return `<div class="card" style="margin-bottom:10px;border-color:#f59e0b;background:#fff8eb;color:#7a4b00"><b>⚠️ Supabase offline / paused</b><div style="font-size:13px">${esc(cfg.supabase_error || '')}</div></div>`;
+}
+async function api(method, path, body) {
+  const r = await fetch('/api/admin' + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({})); if (!r.ok) { if (r.status === 401 || r.status === 403) { localStorage.removeItem('atoken'); token = null; if (!$('.login')) loginView(); } toast(d.error || 'Error'); throw new Error(d.error); } return d;
+}
+function loginView(step = 1, phone = '') {
+  clearInterval(timer);
+  $('#root').innerHTML = `<div class="login">${sbNote()}<div class="card"><h2>Admin sign in</h2>${step === 1 ? `<input id="ph" placeholder="Admin mobile" inputmode="numeric"><button class="a" onclick="otp()">Send OTP</button>` : `<input id="cd" placeholder="OTP" inputmode="numeric"><input id="pw" type="password" placeholder="Admin password"><button class="a" onclick="verify('${esc(phone)}')">Sign in</button><p id="dv" class="muted"></p>`}</div></div>`;
+}
+async function otp() { const phone = $('#ph').value.trim(); const r = await fetch('/api/auth/otp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone }) }); const d = await r.json(); if (!r.ok) return toast(d.error); loginView(2, phone); if (d.dev_otp) $('#dv').textContent = 'DEV OTP: ' + d.dev_otp; }
+async function verify(phone) {
+  const r = await fetch('/api/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone, code: $('#cd').value.trim(), admin_password: $('#pw').value }) }), d = await r.json();
+  if (!r.ok) return toast(d.error); if (d.user.role !== 'admin') return toast('Not an admin'); token = d.token; localStorage.atoken = token; shell();
+}
+const TABS = { dash: 'Dashboard', kyc: 'KYC', veh: 'Vehicles', users: 'Users', trips: 'Trips', orders: 'Orders', pay: 'Payments', inc: 'Safety', dis: 'Disputes', set: 'Settings', audit: 'Audit', bc: 'Broadcast' };
+function shell() { $('#root').innerHTML = `<nav><b>RuralRide Admin</b>${Object.entries(TABS).map(([k, v]) => `<button data-t="${k}" onclick="go('${k}')">${v}</button>`).join('')}<button onclick="localStorage.removeItem('atoken');location.reload()">Logout</button></nav><main id="m"></main>`; go(tab); }
+function go(t) { tab = t; document.querySelectorAll('nav button[data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); clearInterval(timer); views[t](); if (t === 'dash') timer = setInterval(views.dash, 15000); }
+const table = (cols, rows, act) => `<div class="wrap"><table><tr>${cols.map((c) => `<th>${c[0]}</th>`).join('')}${act ? '<th></th>' : ''}</tr>${rows.map((r) => `<tr>${cols.map((c) => `<td>${c[2] ? c[2](r) : esc(r[c[1]])}</td>`).join('')}${act ? `<td>${act(r)}</td>` : ''}</tr>`).join('') || '<tr><td>Nothing here</td></tr>'}</table></div>`;
+const set = (h) => ($('#m').innerHTML = h);
+const views = {
+  async dash() {
+    const s = await api('GET', '/stats'), c = (n, l) => `<div class="card"><h3>${n}</h3><span>${l}</span></div>`;
+    set(`<div class="cards">${c(s.users, 'Users')}${c(s.riders, 'Riders')}${c(s.passengers, 'Passengers')}${c(s.pending_kyc, 'KYC pending')}${c(s.pending_vehicles, 'Vehicles pending')}${c(s.trips, 'Trips')}${c(s.active_trips, 'Live trips')}${c(s.rides, 'Ride bookings')}${c(s.parcels, 'Parcels')}${c(s.completed_orders, 'Completed')}${c(rs(s.gmv), 'GMV')}${c(rs(s.revenue), 'Platform revenue')}${c(s.open_incidents, 'Open SOS')}${c(s.open_disputes, 'Open disputes')}</div>
+    <h3>Live trips</h3>${table([['Trip', 'id'], ['Rider', 'rider'], ['Route', null, (r) => esc(r.src_name + ' → ' + r.dst_name)], ['Status', 'status'], ['Last position', null, (r) => r.lat ? `<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lng}#map=14/${r.lat}/${r.lng}">${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}</a> ${esc(r.last_ts || '')}` : '-']], s.live)}`);
+  },
+  async kyc() {
+    const us = await api('GET', '/users?kyc=pending');
+    const details = await Promise.all(us.map((u) => api('GET', '/users/' + encodeURIComponent(u.id))));
+    set(`<h2>KYC review</h2>${details.map((u) => `<div class="card" style="margin:8px 0"><b>${esc(u.name)}</b> • ${esc(u.role)} • ${esc(u.phone)} • ${esc(u.kyc_doc_type)} ****${esc(u.kyc_doc_last4)}<br>${u.kyc_photo ? `<img class="doc" src="${esc(u.kyc_photo)}">` : ''}
+      ${u.vehicles.map((v) => `<div>🏍 ${esc(v.reg_no)} ${esc(v.model)} <span class="pill w">${esc(v.status)}</span></div>`).join('')}
+      <input id="n${esc(u.id)}" placeholder="Note (shown on reject)"><button class="a" onclick="kyc('${esc(u.id)}',true)">Approve</button><button class="a d" onclick="kyc('${esc(u.id)}',false)">Reject</button></div>`).join('') || '<p>No pending KYC.</p>'}`);
+  },
+  async veh() {
+    const v = await api('GET', '/vehicles');
+    set(`<h2>Vehicles</h2>${table([['ID', 'id'], ['Reg no', 'reg_no'], ['Model', 'model'], ['Owner', 'owner'], ['Licence', 'licence_no'], ['Status', 'status'], ['Docs', null, (r) => r.doc_photo ? `<img class="doc" src="${esc(r.doc_photo)}">` : '-']], v, (r) => `<button class="a" onclick="veh(${r.id},true)">Approve</button><button class="a d" onclick="veh(${r.id},false)">Reject</button>`)}`);
+  },
+  async users() {
+    const u = await api('GET', '/users');
+    set(`<h2>Users</h2>${table([['ID', 'id'], ['Name', 'name'], ['Phone', 'phone'], ['Role', 'role'], ['KYC', 'kyc_status'], ['Rating', null, (r) => r.rating_cnt ? (r.rating_sum / r.rating_cnt).toFixed(1) : '-'], ['Blocked', null, (r) => r.blocked ? 'YES' : '']], u, (r) => r.role === 'admin' ? '' : `<button class="a ${r.blocked ? '' : 'd'}" onclick="block('${esc(r.id)}',${!r.blocked})">${r.blocked ? 'Unblock' : 'Block'}</button>`)}`);
+  },
+  async trips() { set(`<h2>Trips</h2>${table([['ID', 'id'], ['Rider', 'rider'], ['Route', null, (r) => esc(r.src_name + ' → ' + r.dst_name)], ['Departure', 'depart_at'], ['Seats left', 'seats_left'], ['Status', 'status']], await api('GET', '/trips'))}`); },
+  async orders() { set(`<h2>Bookings & parcels</h2>${table([['ID', 'id'], ['Type', 'kind'], ['Customer', 'customer'], ['Route', null, (r) => esc(r.pickup_name + ' → ' + r.drop_name)], ['Fare', null, (r) => rs(r.fare)], ['Fees', null, (r) => rs(r.pfee + r.rfee)], ['Pay', null, (r) => esc(r.pay_mode + '/' + r.pay_status)], ['Status', 'status']], await api('GET', '/orders'))}`); },
+  async pay() { set(`<h2>Payments & transaction log</h2>${table([['ID', 'id'], ['Order', 'order_id'], ['Kind', 'kind'], ['Amount', null, (r) => rs(r.amount)], ['Status', 'status'], ['Provider', 'provider'], ['Ref', 'provider_ref'], ['Time', 'created_at']], await api('GET', '/payments'))}`); },
+  async inc() { set(`<h2>Safety incidents (SOS)</h2>${table([['ID', 'id'], ['User', 'name'], ['Phone', 'phone'], ['Note', 'note'], ['Location', null, (r) => r.lat ? `<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lng}#map=15/${r.lat}/${r.lng}">map</a>` : '-'], ['Status', 'status'], ['Time', 'ts']], await api('GET', '/incidents'), (r) => r.status === 'open' ? `<button class="a" onclick="resolveInc(${r.id})">Resolve</button>` : '')}`); },
+  async dis() { set(`<h2>Disputes</h2>${table([['ID', 'id'], ['Order', 'order_id'], ['User', 'name'], ['Complaint', 'note'], ['Status', 'status'], ['Resolution', 'resolution']], await api('GET', '/disputes'), (r) => r.status === 'open' ? `<button class="a" onclick="resolveDis(${r.id})">Resolve</button>` : '')}`); },
+  async set() {
+    const s = await api('GET', '/settings');
+    set(`<h2>Commission & system settings</h2><div class="card">${Object.entries(s).map(([k, v]) => `<div><label style="display:inline-block;width:240px">${k}</label><input data-k="${k}" value="${v}" size="8"></div>`).join('')}<p>Platform fee is limited to 0–2% per side.</p><button class="a" onclick="saveSet()">Save</button></div>`);
+  },
+  async audit() { set(`<h2>Audit log</h2>${table([['ID', 'id'], ['Actor', 'actor_id'], ['Action', 'action'], ['Entity', 'entity'], ['Entity ID', 'entity_id'], ['Detail', 'detail'], ['Time', 'ts']], await api('GET', '/audit'))}`); },
+  bc() { set(`<h2>Send notification</h2><div class="card"><select id="br"><option value="">Everyone</option><option value="rider">Riders</option><option value="passenger">Passengers</option></select><br><input id="bt" placeholder="Title" size="40"><br><textarea id="bb" rows="3" cols="60" placeholder="Message"></textarea><br><button class="a" onclick="bcast()">Send</button></div>`); },
+};
+async function kyc(id, approve) { await api('POST', `/users/${encodeURIComponent(id)}/kyc`, { approve, note: document.getElementById('n' + id).value }); toast('Done'); views.kyc(); }
+async function veh(id, approve) { await api('POST', `/vehicles/${id}/verify`, { approve }); views.veh(); }
+async function block(id, blocked) { if (blocked && !confirm('Block this user?')) return; await api('POST', `/users/${encodeURIComponent(id)}/block`, { blocked }); views.users(); }
+async function resolveInc(id) { await api('POST', `/incidents/${id}/resolve`); views.inc(); }
+async function resolveDis(id) { const resolution = prompt('Resolution note'); if (!resolution) return; const amt = prompt('Refund amount in rupees (blank for none)'); await api('POST', `/disputes/${id}/resolve`, { resolution, refund_amount: amt || undefined }); views.dis(); }
+async function saveSet() { const b = {}; document.querySelectorAll('[data-k]').forEach((i) => (b[i.dataset.k] = Number(i.value))); await api('PUT', '/settings', b); toast('Saved'); }
+async function bcast() { const r = await api('POST', '/broadcast', { role: $('#br').value || undefined, title: $('#bt').value, body: $('#bb').value }); toast('Sent to ' + r.sent); }
+loadCfg().then(() => (token ? shell() : loginView()));
+</script></body></html>

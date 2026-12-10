@@ -1,0 +1,6 @@
+ride.example.com {
+  encode gzip
+  reverse_proxy app:3000 {
+    flush_interval -1   # keep live-location (SSE) streams unbuffered
+  }
+}

@@ -1,0 +1,14 @@
+# docker compose up -d   (copy .env.example to .env first; set your domain in deploy/Caddyfile)
+services:
+  app:
+    build: .
+    env_file: .env
+    volumes: [ "ruralride-data:/data" ]
+    restart: unless-stopped
+  caddy:            # automatic HTTPS (needed for GPS + PWA install on phones)
+    image: caddy:2
+    ports: [ "80:80", "443:443" ]
+    volumes: [ "./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data" ]
+    depends_on: [ app ]
+    restart: unless-stopped
+volumes: { ruralride-data: {}, caddy-data: {} }

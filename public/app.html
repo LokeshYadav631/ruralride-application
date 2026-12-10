@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a7d4f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<title>RuralRide - ग्रामीण सवारी</title>
+<style>
+:root{--g:#0a7d4f;--gd:#065c3a;--o:#f59e0b;--r:#d92d20;--bg:#f4f7f5;--c:#fff;--t:#14211b;--m:#5b6b63;--b:#d6e0da}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1713;--c:#18231e;--t:#eaf3ee;--m:#9db1a6;--b:#2b3b33}}
+*{box-sizing:border-box}body{margin:0;font:18px/1.45 system-ui,-apple-system,"Noto Sans Devanagari",sans-serif;background:var(--bg);color:var(--t);padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:5;background:var(--g);color:#fff;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top))}
+header b{flex:1;font-size:20px}header button{background:#ffffff26;color:#fff;border:0;border-radius:10px;padding:8px 12px;font-size:16px}
+header .sos{background:var(--r);font-weight:700}
+main{max-width:640px;margin:0 auto;padding:12px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:16px;padding:14px;margin:10px 0}
+.btn{display:block;width:100%;background:var(--g);color:#fff;border:0;border-radius:14px;padding:16px;font-size:19px;font-weight:600;margin:8px 0;text-align:center}
+.btn.alt{background:var(--c);color:var(--g);border:2px solid var(--g)}.btn.red{background:var(--r)}.btn.sm{display:inline-block;width:auto;padding:10px 14px;font-size:16px;margin:4px 4px 0 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tile{background:var(--c);border:1px solid var(--b);border-radius:18px;padding:18px 8px;text-align:center;font-size:18px;font-weight:600;color:var(--t)}.tile i{display:block;font-size:38px;font-style:normal}
+input,select,textarea{width:100%;font:inherit;padding:14px;border:2px solid var(--b);border-radius:12px;background:var(--c);color:var(--t);margin:6px 0}
+label{font-weight:600;color:var(--m);font-size:16px}h2{margin:8px 0}.muted{color:var(--m);font-size:15px}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:14px;font-weight:600;background:#e6f4ec;color:var(--gd)}.pill.w{background:#fff3d6;color:#8a5a00}.pill.x{background:#fde4e1;color:#a01810}
+.otp{font-size:36px;letter-spacing:8px;text-align:center;font-weight:800;background:#fff3d6;color:#5a3b00;border-radius:12px;padding:8px;margin:8px 0}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}.price{font-size:24px;font-weight:800;color:var(--g)}
+#map,.map{height:320px;border-radius:14px;margin:8px 0}.stars button{font-size:30px;background:none;border:0}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));background:#222;color:#fff;padding:14px;border-radius:12px;display:none;z-index:99}
+.modal{position:fixed;inset:0;background:#0009;z-index:20;display:flex;align-items:flex-end}.modal>div{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.chat{max-height:40vh;overflow:auto}.msg{padding:8px 12px;border-radius:12px;margin:4px 0;max-width:80%;background:var(--c);border:1px solid var(--b)}.msg.me{margin-left:auto;background:#d9f2e4;color:#0b3d27}
+</style>
+</head>
+<body>
+<header><b id="ttl">RuralRide</b><button onclick="setLang()" id="lg">EN</button><button class="sos" id="sosb" style="display:none" onclick="sos()">SOS</button></header>
+<main id="app"></main><div id="toast"></div>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rs = (p) => '₹' + (p % 100 ? (p / 100).toFixed(2) : p / 100);
+const PLACES = { 'Alwar / अलवर': [27.5665, 76.61], 'Tijara / तिजारा': [27.94, 76.86], 'Behror / बहरोड़': [27.888, 76.276], 'Rajgarh / राजगढ़': [27.24, 76.62], 'Ramgarh / रामगढ़': [27.25, 76.8], 'Bansur / बानसूर': [27.7, 76.29], 'Kishangarh Bas / किशनगढ़ बास': [27.81, 76.8], 'Thanagazi / थानागाजी': [27.39, 76.33] };
+const L = {
+  hi: { app: 'ग्रामीण सवारी', phone: 'मोबाइल नंबर', getotp: 'OTP भेजें', otp: 'OTP दर्ज करें', verify: 'लॉगिन करें', name: 'आपका नाम', iam: 'मैं हूँ', passenger: 'यात्री', rider: 'राइडर (चालक)', findride: 'सवारी खोजें', parcel: 'पार्सल भेजें', mybook: 'मेरी बुकिंग', alerts: 'सूचनाएँ', profile: 'प्रोफ़ाइल', back: '← वापस', from: 'कहाँ से', to: 'कहाँ तक', pick: 'जगह चुनें', myloc: '📍 मेरी लोकेशन', onmap: '🗺 नक्शे पर', search: 'खोजें', none: 'कोई नहीं मिला', book: 'बुक करें', cash: 'नकद', online: 'ऑनलाइन (UPI)', seats: 'सीट', when: 'समय', fare: 'किराया', fee: 'सेवा शुल्क', total: 'कुल', cancel: 'रद्द करें', pay: 'भुगतान करें', track: 'लाइव ट्रैक', share: 'परिवार को भेजें', chat: 'चैट', rate: 'रेटिंग दें', dispute: 'शिकायत', save: 'सेव करें', kyc: 'पहचान सत्यापन (KYC)', doc: 'दस्तावेज़', last4: 'दस्तावेज़ के आख़िरी 4 अंक', photo: 'फोटो', vehicles: 'वाहन', addveh: 'वाहन जोड़ें', regno: 'वाहन नंबर (RJ02AB1234)', model: 'मॉडल', newtrip: 'नई ट्रिप बनाएँ', mytrips: 'मेरी ट्रिप', earn: 'कमाई', depart: 'रवानगी', price: 'रुपये प्रति किमी', kg: 'पार्सल क्षमता (किग्रा)', weight: 'वज़न (किग्रा)', ptype: 'पार्सल का प्रकार', rname: 'पाने वाले का नाम', rphone: 'पाने वाले का मोबाइल', notes: 'विशेष निर्देश', accept: 'स्वीकार', reject: 'मना करें', start: 'ट्रिप शुरू', done: 'ट्रिप पूरी', pickup: 'पिकअप कोड डालें', deliver: 'डिलीवरी / उतारें', code: 'आपका पिकअप कोड (राइडर को बताएँ)', dcode: 'डिलीवरी कोड (पाने वाले के पास)', emerg: 'आपातकालीन संपर्क', ename: 'संपर्क का नाम', ephone: 'संपर्क का मोबाइल', locneed: 'इस ऐप के लिए लोकेशन चालू करना ज़रूरी है।', allow: 'लोकेशन की अनुमति दें', logout: 'लॉग आउट', sent: 'भेजा गया', sosq: 'SOS भेजें? आपके आपातकालीन संपर्क और टीम को सूचना जाएगी।', shareloc: 'मेरी लोकेशन शेयर करना शुरू करें', stopshare: 'शेयरिंग बंद', requests: 'अनुरोध', status: { requested: 'अनुरोध भेजा', accepted: 'स्वीकृत', ongoing: 'चल रही', completed: 'पूरी हुई', cancelled: 'रद्द', rejected: 'मना किया', scheduled: 'निर्धारित', started: 'शुरू' }, kycs: { none: 'जमा नहीं', pending: 'जाँच जारी', verified: 'सत्यापित ✔', rejected: 'अस्वीकृत' }, empty: 'कुछ नहीं है', gross: 'कुल कमाई', net: 'आपको मिलेगा', dues: 'नकद पर देय शुल्क', trips: 'ट्रिप', dest: 'नई ट्रिप में मार्ग नक्शे से बनता है', age: 'उम्र', addr: 'पता', ok: 'ठीक है', reason: 'लिखें', logoutq: 'लॉग आउट करें?' },
+  en: { app: 'Rural Ride', phone: 'Mobile number', getotp: 'Send OTP', otp: 'Enter OTP', verify: 'Login', name: 'Your name', iam: 'I am a', passenger: 'Passenger', rider: 'Rider (driver)', findride: 'Find a ride', parcel: 'Send parcel', mybook: 'My bookings', alerts: 'Alerts', profile: 'Profile', back: '← Back', from: 'From', to: 'To', pick: 'Choose place', myloc: '📍 My location', onmap: '🗺 On map', search: 'Search', none: 'Nothing found', book: 'Book', cash: 'Cash', online: 'Online (UPI)', seats: 'Seats', when: 'Time', fare: 'Fare', fee: 'Service fee', total: 'Total', cancel: 'Cancel', pay: 'Pay now', track: 'Live track', share: 'Share with family', chat: 'Chat', rate: 'Rate', dispute: 'Report problem', save: 'Save', kyc: 'ID verification (KYC)', doc: 'Document', last4: 'Last 4 characters of document no.', photo: 'Photo', vehicles: 'Vehicles', addveh: 'Add vehicle', regno: 'Vehicle no. (RJ02AB1234)', model: 'Model', newtrip: 'Create trip', mytrips: 'My trips', earn: 'Earnings', depart: 'Departure', price: 'Rupees per km', kg: 'Parcel capacity (kg)', weight: 'Weight (kg)', ptype: 'Parcel type', rname: 'Receiver name', rphone: 'Receiver mobile', notes: 'Special instructions', accept: 'Accept', reject: 'Decline', start: 'Start trip', done: 'Complete trip', pickup: 'Enter pickup code', deliver: 'Deliver / drop', code: 'Your pickup code (tell the rider)', dcode: 'Delivery code (receiver has it)', emerg: 'Emergency contact', ename: 'Contact name', ephone: 'Contact mobile', locneed: 'Location access is required to use this app.', allow: 'Allow location', logout: 'Logout', sent: 'Sent', sosq: 'Send SOS? Your emergency contact and our team will be alerted.', shareloc: 'Start sharing my location', stopshare: 'Stop sharing', requests: 'Requests', status: { requested: 'Requested', accepted: 'Accepted', ongoing: 'In progress', completed: 'Completed', cancelled: 'Cancelled', rejected: 'Declined', scheduled: 'Scheduled', started: 'Started' }, kycs: { none: 'Not submitted', pending: 'Under review', verified: 'Verified ✔', rejected: 'Rejected' }, empty: 'Nothing here', gross: 'Gross earnings', net: 'You receive', dues: 'Fees due on cash trips', trips: 'Trips', dest: 'Route is drawn from the map for new trips', age: 'Age', addr: 'Address', ok: 'OK', reason: 'Write here', logoutq: 'Logout?' },
+};
+let lang = localStorage.lang || 'hi';
+const t = (k) => L[lang][k] ?? L.en[k] ?? k;
+const st = (s) => L[lang].status[s] || s;
+const fmtTs = (ts) => new Date(/[Z+-]\d{2}:?\d{2}$/.test(String(ts || '')) || String(ts || '').endsWith('Z') ? ts : ts + 'Z').toLocaleString();
+let S = { token: localStorage.token || null, user: null, cfg: null, sb: null, sbSub: null, pos: null, sse: null, watch: null, sharing: null };
+
+let sbP;
+async function ensureSupabase() {
+  if (!S.cfg) S.cfg = await fetch('/api/config').then((r) => r.json()).catch(() => ({}));
+  if (!S.cfg?.supabase_enabled || !S.cfg?.supabase_url || !S.cfg?.supabase_anon_key || !S.cfg?.supabase_reachable) return null;
+  if (S.sb) return S.sb;
+  try {
+    if (!window.supabase?.createClient) {
+      await (sbP || (sbP = new Promise((res, rej) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+        sc.onload = res; sc.onerror = rej; document.head.append(sc);
+      })));
+    }
+    S.sb = window.supabase.createClient(S.cfg.supabase_url, S.cfg.supabase_anon_key);
+    const savedSess = localStorage.sb_session ? JSON.parse(localStorage.sb_session) : null;
+    if (savedSess?.access_token && savedSess?.refresh_token) await S.sb.auth.setSession(savedSess).catch(() => {});
+    return S.sb;
+  } catch { return null; }
+}
+function sbBanner() {
+  if (!S.cfg?.supabase_enabled || S.cfg?.supabase_reachable) return '';
+  return `<div class="card" style="border-color:#f59e0b;background:#fff8eb;color:#7a4b00"><b>⚠️ Supabase offline / paused</b><div class="muted" style="color:#7a4b00">${esc(S.cfg.supabase_error || 'Check Supabase Dashboard or .env')}</div></div>`;
+}
+function clearRealtime() { if (S.sbSub && S.sb) { S.sb.removeChannel(S.sbSub).catch(() => {}); S.sbSub = null; } }
+
+// ---------- infra ----------
+function toast(m) { const e = $('#toast'); e.textContent = m; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), 3500); }
+async function api(method, path, body) {
+  try {
+    const r = await fetch('/api' + path, { method, headers: { 'content-type': 'application/json', ...(S.token ? { authorization: 'Bearer ' + S.token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { if (r.status === 401 && S.token && path !== '/auth/verify') logout(true); throw new Error(d.error || 'Error'); }
+    return d;
+  } catch (e) { toast(e.message === 'Failed to fetch' ? (lang === 'hi' ? 'इंटरनेट नहीं है' : 'No internet') : e.message); throw e; }
+}
+const go = (f, ...a) => { window.scrollTo(0, 0); return f(...a); };
+const view = (html) => { $('#app').innerHTML = html; };
+const back = (fn = 'home') => `<button class="btn alt sm" onclick="${fn}()">${t('back')}</button>`;
+function setLang() { lang = lang === 'hi' ? 'en' : 'hi'; localStorage.lang = lang; document.documentElement.lang = lang; $('#lg').textContent = lang === 'hi' ? 'EN' : 'हिं'; if (S.user) api('PUT', '/me', { lang }).catch(() => {}); S.user ? home() : loginView(); }
+function logout(silent) { if (silent || confirm(t('logoutq'))) { stopShare(); clearRealtime(); S.sse?.close(); S.sb?.auth.signOut().catch(() => {}); localStorage.removeItem('token'); localStorage.removeItem('sb_session'); S = { ...S, token: null, user: null }; $('#sosb').style.display = 'none'; loginView(); } }
+async function img(file, max = 800) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = bmp.width * k; c.height = bmp.height * k; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.6);
+}
+const fileVal = async (id) => { const f = $('#' + id)?.files?.[0]; return f ? img(f) : undefined; };
+const V = (id) => $('#' + id)?.value?.trim();
+
+// ---------- location & places ----------
+function needLocation() {
+  return new Promise((res) => {
+    const fallback = () => {
+      S.pos = S.pos || { lat: 27.5665, lng: 76.61 };
+      res(true);
+    };
+    if (!navigator.geolocation) return fallback();
+    let handled = false;
+    const timer = setTimeout(() => { if (!handled) { handled = true; fallback(); } }, 3000);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        if (!handled) {
+          handled = true;
+          clearTimeout(timer);
+          S.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+          res(true);
+        }
+      },
+      () => {
+        if (!handled) {
+          handled = true;
+          clearTimeout(timer);
+          fallback();
+        }
+      },
+      { enableHighAccuracy: false, timeout: 2500 }
+    );
+  });
+}
+let leafletP;
+const loadLeaflet = () => leafletP || (leafletP = new Promise((res, rej) => {
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.append(l);
+  const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; s.onload = () => res(window.L); s.onerror = rej; document.head.append(s);
+}));
+const tile = (m) => window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(m);
+function placePicker(label, cb) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div><h2>${esc(label)}</h2>${Object.keys(PLACES).map((p) => `<button class="btn alt" data-p="${esc(p)}">${esc(p)}</button>`).join('')}<button class="btn" data-loc>${t('myloc')}</button><button class="btn alt" data-map>${t('onmap')}</button><button class="btn alt" data-x>${t('back')}</button></div>`;
+  document.body.append(m);
+  const done = (p) => { m.remove(); cb(p); };
+  m.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) return m.remove();
+    if (b.dataset.p) { const [la, ln] = PLACES[b.dataset.p]; return done({ name: b.dataset.p.split(' / ')[lang === 'hi' ? 1 : 0] || b.dataset.p, lat: la, lng: ln }); }
+    if (b.dataset.loc !== undefined) return done({ name: lang === 'hi' ? 'मेरी लोकेशन' : 'My location', ...S.pos });
+    if (b.dataset.map !== undefined) {
+      await loadLeaflet(); m.firstChild.innerHTML = `<h2>${esc(label)}</h2><div id="pm" class="map"></div><p class="muted">${lang === 'hi' ? 'नक्शे पर छुएँ' : 'Tap on the map'}</p><input id="pmn" placeholder="${lang === 'hi' ? 'जगह का नाम' : 'Place name'}"><button class="btn" id="pmok">${t('ok')}</button>`;
+      const c = S.pos || { lat: 27.5665, lng: 76.61 }, map = window.L.map('pm').setView([c.lat, c.lng], 12); tile(map); let mk;
+      map.on('click', (ev) => { mk ? mk.setLatLng(ev.latlng) : (mk = window.L.marker(ev.latlng).addTo(map)); });
+      $('#pmok').onclick = () => mk ? done({ name: V('pmn') || (lang === 'hi' ? 'चुनी हुई जगह' : 'Selected place'), lat: mk.getLatLng().lat, lng: mk.getLatLng().lng }) : toast(lang === 'hi' ? 'नक्शे पर छुएँ' : 'Tap on the map');
+    }
+  };
+}
+const placeBox = (id, label, val) => `<label>${label}</label><button class="btn alt" id="${id}" onclick="choose('${id}','${esc(label)}')">${val ? esc(val.name) : t('pick')}</button>`;
+const P = {}; function choose(id, label) { placePicker(label, (p) => { P[id] = p; $('#' + id).textContent = p.name; }); }
+
+// ---------- auth ----------
+let authMode = 'phone';
+function loginView(step = 'phone', target = '') {
+  $('#ttl').textContent = t('app');
+  const emOk = S.cfg?.email_login;
+  if (step === 'phone') {
+    const tabs = emOk ? `<div class="grid" style="margin-bottom:8px"><button class="btn sm ${authMode === 'phone' ? '' : 'alt'}" onclick="authMode='phone';loginView()">📱 ${t('phone')}</button><button class="btn sm ${authMode === 'email' ? '' : 'alt'}" onclick="authMode='email';loginView()">✉️ Email</button></div>` : '';
+    const inp = authMode === 'email'
+      ? `<label>Email</label><input id="ph" type="email" inputmode="email" placeholder="name@example.com">`
+      : `<label>${t('phone')}</label><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="98XXXXXXXX">`;
+    return view(`${sbBanner()}<div class="card"><h2>🏍 ${t('app')}</h2>${tabs}${inp}<button class="btn" onclick="sendOtp()">${t('getotp')}</button></div>`);
+  }
+  view(`${sbBanner()}<div class="card"><label>${t('otp')}</label><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+    <div id="devhint" class="muted"></div><label>${t('name')}</label><input id="nm"><label>${t('iam')}</label>
+    <div class="grid"><button class="tile" id="r_p" onclick="pickRole('passenger')"><i>🧍</i>${t('passenger')}</button><button class="tile" id="r_r" onclick="pickRole('rider')"><i>🏍</i>${t('rider')}</button></div>
+    <p class="muted">(${lang === 'hi' ? 'पहली बार लॉगिन पर नाम और भूमिका चुनें' : 'Name and role are needed on first login'})</p>
+    <input id="admpw" type="password" placeholder="" style="display:none"><button class="btn" onclick="verify('${esc(target)}')">${t('verify')}</button></div>`);
+}
+let role = null; function pickRole(r) { role = r; $('#r_p').style.outline = r === 'passenger' ? '4px solid var(--g)' : ''; $('#r_r').style.outline = r === 'rider' ? '4px solid var(--g)' : ''; }
+async function sendOtp() {
+  const val = V('ph');
+  const d = authMode === 'email' ? await api('POST', '/auth/email/otp', { email: val }) : await api('POST', '/auth/otp', { phone: val });
+  loginView('otp', val);
+  if (d.dev_otp) $('#devhint').textContent = 'DEV OTP: ' + d.dev_otp;
+}
+async function verify(target) {
+  try {
+    const payload = authMode === 'email'
+      ? { email: target, code: V('otp'), name: V('nm'), role, lang, admin_password: V('admpw') }
+      : { phone: target, code: V('otp'), name: V('nm'), role, lang, admin_password: V('admpw') };
+    const d = await api('POST', authMode === 'email' ? '/auth/email/verify' : '/auth/verify', payload);
+    S.token = d.token; localStorage.token = d.token;
+    if (d.supabase_session) localStorage.sb_session = JSON.stringify({ access_token: d.supabase_session.access_token, refresh_token: d.supabase_session.refresh_token });
+    S.user = d.user; boot();
+  } catch (e) { /* toast shown */ }
+}
+
+// ---------- boot / home ----------
+async function boot() {
+  await ensureSupabase();
+  if (!S.token) return loginView();
+  try { S.user = await api('GET', '/me'); } catch { return; }
+  if (S.user.role === 'admin') { toast('Admin: open /admin'); return logout(true); }
+  if (!(await needLocation())) return;
+  $('#sosb').style.display = ''; lang = S.user.lang || lang; $('#lg').textContent = lang === 'hi' ? 'EN' : 'हिं';
+  S.sse?.close(); S.sse = new EventSource('/api/stream?token=' + encodeURIComponent(S.token));
+  S.sse.addEventListener('notify', (e) => { const d = JSON.parse(e.data); toast(d.title + ' — ' + d.body); if (navigator.vibrate) navigator.vibrate(150); if (S.onNotify) S.onNotify(d); });
+  S.sse.addEventListener('loc', (e) => S.onLoc?.(JSON.parse(e.data)));
+  home();
+}
+function home() {
+  clearRealtime(); S.onNotify = null; S.onLoc = null; const u = S.user; $('#ttl').textContent = esc(u.name || t('app'));
+  if (u.role === 'passenger') return view(`${sbBanner()}<div class="grid"><button class="tile" onclick="searchView('ride')"><i>🏍</i>${t('findride')}</button><button class="tile" onclick="searchView('parcel')"><i>📦</i>${t('parcel')}</button><button class="tile" onclick="ordersView()"><i>🎫</i>${t('mybook')}</button><button class="tile" onclick="alertsView()"><i>🔔</i>${t('alerts')}</button><button class="tile" onclick="profileView()"><i>👤</i>${t('profile')}</button><button class="tile" onclick="logout()"><i>🚪</i>${t('logout')}</button></div>`);
+  view(`${sbBanner()}<div class="card row"><span>${t('kyc')}</span><span class="pill ${u.kyc_status === 'verified' ? '' : 'w'}">${L[lang].kycs[u.kyc_status]}</span></div>${u.kyc_note ? `<div class="card muted">${esc(u.kyc_note)}</div>` : ''}
+  <div class="grid"><button class="tile" onclick="tripsView()"><i>🗓</i>${t('mytrips')}</button><button class="tile" onclick="newTripView()"><i>➕</i>${t('newtrip')}</button><button class="tile" onclick="vehiclesView()"><i>🏍</i>${t('vehicles')}</button><button class="tile" onclick="earnView()"><i>₹</i>${t('earn')}</button><button class="tile" onclick="alertsView()"><i>🔔</i>${t('alerts')}</button><button class="tile" onclick="profileView()"><i>👤</i>${t('profile')}</button></div>`);
+}
+
+// ---------- passenger: search & book ----------
+function searchView(kind) {
+  P.from = P.to = null;
+  view(`${back()}<div class="card"><h2>${kind === 'ride' ? t('findride') : t('parcel')}</h2>${placeBox('from', t('from'))}${placeBox('to', t('to'))}
+  ${kind === 'ride' ? `<label>${t('seats')}</label><select id="seats"><option>1</option><option>2</option></select>` : `<label>${t('weight')}</label><input id="wt" type="number" min="0.1" step="0.1" value="1"><label>${t('ptype')}</label><input id="pt"><label>${t('rname')}</label><input id="rn"><label>${t('rphone')}</label><input id="rp" type="tel" maxlength="10"><label>${t('notes')}</label><textarea id="pn" rows="2"></textarea><label>${t('photo')}</label><input id="pf" type="file" accept="image/*" capture="environment">`}
+  <button class="btn" onclick="doSearch('${kind}')">${t('search')}</button></div><div id="res"></div>`);
+}
+let LAST = {};
+async function doSearch(kind) {
+  if (!P.from || !P.to) return toast(t('pick'));
+  const seats = V('seats') || 1, w = V('wt') || 1;
+  const q = new URLSearchParams({ kind, plat: P.from.lat, plng: P.from.lng, dlat: P.to.lat, dlng: P.to.lng, seats, weight: w });
+  const r = await api('GET', '/trips/search?' + q); LAST = { kind, seats, w, r, photo: kind === 'parcel' ? await fileVal('pf') : undefined, pt: V('pt'), rn: V('rn'), rp: V('rp'), pn: V('pn') };
+  $('#res').innerHTML = r.length ? r.map((x, i) => `<div class="card"><div class="row"><b>${esc(x.trip.rider.name)} ${x.trip.rider.rating ? '⭐' + x.trip.rider.rating : ''}</b><span class="price">${rs(x.quote.total)}</span></div>
+    <div class="muted">🏍 ${esc(x.trip.rider.reg_no)} • ${esc(x.trip.src.name)} → ${esc(x.trip.dst.name)}</div><div class="muted">🕒 ${new Date(x.trip.depart_at).toLocaleString(lang === 'hi' ? 'hi-IN' : 'en-IN', { dateStyle: 'medium', timeStyle: 'short' })} • ${x.quote.km} km</div>
+    <div class="muted">${t('fare')} ${rs(x.quote.fare)} + ${t('fee')} ${rs(x.quote.pfee)}</div>
+    <div class="grid"><button class="btn sm" style="width:100%" onclick="book(${i},'cash')">${t('book')} • ${t('cash')}</button><button class="btn alt sm" style="width:100%" onclick="book(${i},'online')">${t('book')} • UPI</button></div></div>`).join('') : `<div class="card">${t('none')}</div>`;
+}
+async function book(i, pay_mode) {
+  const x = LAST.r[i], b = { kind: LAST.kind, trip_id: x.trip.id, pickup: P.from, drop: P.to, pay_mode };
+  if (LAST.kind === 'ride') b.seats = Number(LAST.seats); else Object.assign(b, { weight_kg: Number(LAST.w), parcel_type: LAST.pt, receiver_name: LAST.rn, receiver_phone: LAST.rp, notes: LAST.pn, parcel_photo: LAST.photo });
+  await api('POST', '/orders', b); toast('✔'); ordersView();
+}
+
+// ---------- passenger: orders ----------
+async function ordersView() {
+  clearRealtime(); S.onNotify = ordersView; const list = await api('GET', '/orders/mine');
+  view(`${back()}<h2>${t('mybook')}</h2>${list.map(orderCard).join('') || `<div class="card">${t('empty')}</div>`}`);
+  if (S.sb && S.user) {
+    S.sbSub = S.sb.channel('orders-mine-' + S.user.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'user_id=eq.' + S.user.id }, () => ordersView())
+      .subscribe();
+  }
+}
+function orderCard(o) {
+  const cls = ['cancelled', 'rejected'].includes(o.status) ? 'x' : o.status === 'completed' ? '' : 'w';
+  return `<div class="card"><div class="row"><b>${o.kind === 'ride' ? '🏍' : '📦'} #${o.id} ${esc(o.pickup.name)} → ${esc(o.drop.name)}</b><span class="pill ${cls}">${st(o.status)}</span></div>
+  <div class="muted">👤 ${esc(o.rider.name)} ${o.rider.rating ? '⭐' + o.rider.rating : ''} • 🏍 ${esc(o.rider.reg_no)}</div>
+  <div class="muted">${new Date(o.depart_at).toLocaleString(lang === 'hi' ? 'hi-IN' : 'en-IN', { dateStyle: 'medium', timeStyle: 'short' })} • ${t('total')} <b>${rs(o.total)}</b> (${o.pay_mode === 'online' ? 'UPI: ' + o.pay_status : t('cash')})</div>
+  ${o.pickup_otp ? `<div class="muted">${t('code')}</div><div class="otp">${o.pickup_otp}</div>` : ''}${o.delivery_otp ? `<div class="muted">${t('dcode')}</div><div class="otp">${o.delivery_otp}</div>` : ''}
+  <div>${o.pay_mode === 'online' && o.pay_status === 'unpaid' && ['accepted', 'ongoing'].includes(o.status) ? `<button class="btn sm" onclick="payNow(${o.id})">${t('pay')}</button>` : ''}
+  ${['accepted', 'ongoing'].includes(o.status) ? `<button class="btn sm" onclick="trackView(${o.trip_id},${o.id})">📍 ${t('track')}</button><button class="btn alt sm" onclick="chatView(${o.id})">💬 ${t('chat')}</button><button class="btn alt sm" onclick="shareTrip(${o.id})">👪 ${t('share')}</button>` : ''}
+  ${['requested', 'accepted'].includes(o.status) ? `<button class="btn red sm" onclick="cancelOrder(${o.id})">${t('cancel')}</button>` : ''}
+  ${o.status === 'completed' ? `<span class="stars">${[1, 2, 3, 4, 5].map((n) => `<button onclick="review(${o.id},${n})">★</button>`).join('')}</span><button class="btn alt sm" onclick="dispute(${o.id})">⚠ ${t('dispute')}</button>` : ''}</div></div>`;
+}
+async function cancelOrder(id) { if (!confirm(t('cancel') + '?')) return; const r = await api('POST', `/orders/${id}/cancel`); if (r.penalty) toast(rs(r.penalty) + ' ' + (lang === 'hi' ? 'देर से रद्द करने का शुल्क' : 'late-cancel charge')); ordersView(); }
+async function review(id, stars) { await api('POST', `/orders/${id}/review`, { stars }); toast('★'.repeat(stars)); }
+async function dispute(id) { const note = prompt(t('reason')); if (note) { await api('POST', '/disputes', { order_id: id, note }); toast(t('sent')); } }
+async function shareTrip(id) { const phone = prompt(t('phone')); if (phone) { await api('POST', `/orders/${id}/share`, { phone }); toast(t('sent')); } }
+async function payNow(id) {
+  const p = await api('POST', `/orders/${id}/pay`);
+  if (p.provider === 'razorpay') {
+    if (!window.Razorpay) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
+    new window.Razorpay({ key: p.key_id, order_id: p.provider_order_id, amount: p.amount, currency: 'INR', name: 'RuralRide', handler: async (r) => { await api('POST', '/pay/confirm', { order_id: r.razorpay_order_id, payment_id: r.razorpay_payment_id, signature: r.razorpay_signature }); ordersView(); } }).open();
+  } else { await api('POST', '/pay/confirm', { order_id: p.provider_order_id, payment_id: 'mock_pay', signature: 'mock' }); toast('✔ (test mode)'); ordersView(); }
+}
+
+// ---------- tracking & chat ----------
+async function trackView(tripId, orderId) {
+  clearRealtime();
+  const [live, trip] = await Promise.all([api('GET', `/trips/${tripId}/live`), api('GET', `/trips/${tripId}`)]); await loadLeaflet();
+  view(`${back('ordersView')}<h2>📍 ${t('track')}</h2><div id="map"></div><div id="tinfo" class="card muted"></div>`);
+  const map = window.L.map('map'); tile(map); const line = window.L.polyline(trip.route, { color: '#0a7d4f', weight: 5 }).addTo(map); map.fitBounds(line.getBounds(), { padding: [20, 20] });
+  const mk = live.lat != null ? window.L.marker([live.lat, live.lng]).addTo(map) : null; let marker = mk;
+  const info = (d) => { $('#tinfo').textContent = st(d.status) + (d.ts ? ' • ' + new Date(d.ts).toLocaleTimeString() : ''); };
+  const onLocUpdate = (d) => {
+    if (d.lat == null || d.lng == null) return;
+    marker ? marker.setLatLng([d.lat, d.lng]) : (marker = window.L.marker([d.lat, d.lng]).addTo(map));
+    info(d);
+  };
+  info(live);
+  S.onLoc = (d) => { if (d.trip_id === tripId) onLocUpdate(d); };
+  if (S.sb) {
+    S.sbSub = S.sb.channel('trip-track-' + tripId)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'trips', filter: 'id=eq.' + tripId }, (p) => {
+        const n = p.new;
+        if (n) onLocUpdate({ lat: n.last_lat, lng: n.last_lng, status: n.status, ts: n.last_ts });
+      }).subscribe();
+  }
+}
+async function chatView(orderId) {
+  clearRealtime();
+  const m = document.createElement('div'); m.className = 'modal';
+  const paint = async () => { const ms = await api('GET', `/orders/${orderId}/messages`); if (m.isConnected) m.firstChild.querySelector('.chat').innerHTML = ms.map((x) => `<div class="msg ${x.from_id === S.user.id ? 'me' : ''}">${esc(x.body)}</div>`).join(''); };
+  m.innerHTML = `<div><div class="chat"></div><input id="cm" maxlength="300"><button class="btn" id="cs">${t('save')}</button><button class="btn alt" id="cx">${t('back')}</button></div>`; document.body.append(m);
+  $('#cx').onclick = () => { S.onNotify = null; clearRealtime(); m.remove(); };
+  $('#cs').onclick = async () => { if (V('cm')) { await api('POST', `/orders/${orderId}/messages`, { body: V('cm') }); $('#cm').value = ''; paint(); } };
+  S.onNotify = paint;
+  if (S.sb) {
+    S.sbSub = S.sb.channel('order-chat-' + orderId)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'order_id=eq.' + orderId }, () => paint())
+      .subscribe();
+  }
+  paint();
+}
+async function sos() {
+  if (!confirm(t('sosq'))) return;
+  navigator.geolocation.getCurrentPosition(async (p) => { await api('POST', '/sos', { lat: p.coords.latitude, lng: p.coords.longitude }); toast('SOS ✔'); }, async () => { await api('POST', '/sos', {}); toast('SOS ✔'); });
+}
+
+// ---------- profile & KYC ----------
+function profileView() {
+  const u = S.user;
+  view(`${back()}<div class="card"><h2>${t('profile')}</h2><label>${t('name')}</label><input id="pn1" value="${esc(u.name)}"><label>${t('age')}</label><input id="pa" type="number" value="${esc(u.age)}"><label>${t('addr')}</label><input id="pd" value="${esc(u.address)}">
+  <label>${t('emerg')}: ${t('ename')}</label><input id="en" value="${esc(u.emergency_name)}"><label>${t('ephone')}</label><input id="ep" type="tel" maxlength="10" value="${esc(u.emergency_phone)}"><label>${t('photo')}</label><input id="ppic" type="file" accept="image/*" capture="user">
+  <button class="btn" onclick="saveProfile()">${t('save')}</button></div>
+  ${u.kyc_status === 'verified' ? '' : `<div class="card"><h2>${t('kyc')}</h2><span class="pill w">${L[lang].kycs[u.kyc_status]}</span><label>${t('doc')}</label><select id="kt"><option value="aadhaar">Aadhaar</option><option value="licence">Driving licence</option><option value="voter">Voter ID</option></select><label>${t('last4')}</label><input id="k4" maxlength="4"><label>${t('photo')}</label><input id="kp" type="file" accept="image/*" capture="environment"><button class="btn" onclick="saveKyc()">${t('save')}</button></div>`}`);
+}
+async function saveProfile() { S.user = await api('PUT', '/me', { name: V('pn1'), age: V('pa') || undefined, address: V('pd'), emergency_name: V('en'), emergency_phone: V('ep') || undefined, photo: await fileVal('ppic'), lang }); toast('✔'); }
+async function saveKyc() { const photo = await fileVal('kp'); if (!photo) return toast(t('photo')); await api('POST', '/kyc', { doc_type: V('kt'), doc_last4: V('k4'), photo }); S.user = await api('GET', '/me'); toast('✔'); home(); }
+async function alertsView() { const n = await api('GET', '/notifications'); api('POST', '/notifications/read').catch(() => {}); view(`${back()}<h2>${t('alerts')}</h2>${n.map((x) => `<div class="card"><b>${esc(x.title)}</b><div class="muted">${esc(x.body)}</div><div class="muted">${fmtTs(x.ts)}</div></div>`).join('') || `<div class="card">${t('empty')}</div>`}`); }
+
+// ---------- rider ----------
+async function vehiclesView() {
+  const v = await api('GET', '/vehicles');
+  view(`${back()}<h2>${t('vehicles')}</h2>${v.map((x) => `<div class="card row"><b>🏍 ${esc(x.reg_no)} ${esc(x.model)}</b><span class="pill ${x.status === 'verified' ? '' : 'w'}">${esc(x.status)}</span></div>`).join('')}
+  <div class="card"><h2>${t('addveh')}</h2><label>${t('regno')}</label><input id="vr"><label>${t('model')}</label><input id="vm"><label>Licence no.</label><input id="vl"><label>RC / ${t('doc')} ${t('photo')}</label><input id="vp" type="file" accept="image/*" capture="environment"><button class="btn" onclick="addVeh()">${t('save')}</button></div>`);
+}
+async function addVeh() { await api('POST', '/vehicles', { reg_no: V('vr'), model: V('vm'), licence_no: V('vl'), doc_photo: await fileVal('vp') }); vehiclesView(); }
+async function newTripView() {
+  const v = (await api('GET', '/vehicles')).filter((x) => x.status === 'verified'); P.tf = P.tt = null;
+  const d = new Date(Date.now() + 3600e3 - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+  view(`${back()}<div class="card"><h2>${t('newtrip')}</h2>${v.length ? '' : `<p class="pill w">${lang === 'hi' ? 'सत्यापित वाहन ज़रूरी' : 'A verified vehicle is required'}</p>`}
+  <label>${t('vehicles')}</label><select id="tv">${v.map((x) => `<option value="${x.id}">${esc(x.reg_no)}</option>`).join('')}</select>${placeBox('tf', t('from'))}${placeBox('tt', t('to'))}
+  <label>${t('depart')}</label><input id="td" type="datetime-local" value="${d}"><label>${t('seats')}</label><select id="ts"><option>1</option><option>2</option><option>0</option></select>
+  <label>${t('kg')}</label><input id="tk" type="number" value="10"><label>${t('price')}</label><input id="tp" type="number" step="0.5" value="2"><button class="btn" onclick="createTrip()">${t('save')}</button></div>`);
+}
+async function osrm(a, b) {
+  try {
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=simplified&geometries=geojson`), d = await r.json();
+    let c = d.routes[0].geometry.coordinates.map(([ln, la]) => [la, ln]); const k = Math.ceil(c.length / 300); if (k > 1) c = c.filter((_, i) => i % k === 0 || i === c.length - 1); return c;
+  } catch { return null; } // falls back to a straight line on the server
+}
+async function createTrip() {
+  if (!P.tf || !P.tt) return toast(t('pick')); toast('...');
+  await api('POST', '/trips', { vehicle_id: Number(V('tv')), src: P.tf, dst: P.tt, route: await osrm(P.tf, P.tt), depart_at: new Date(V('td')).toISOString(), seats: Number(V('ts')), parcel_kg: Number(V('tk')), price_per_km: Number(V('tp')) }); toast('✔'); tripsView();
+}
+async function tripsView() {
+  clearRealtime(); S.onNotify = tripsView; const trips = await api('GET', '/trips/mine'), out = [];
+  for (const tr of trips.slice(0, 12)) { const reqs = ['scheduled', 'started', 'ongoing'].includes(tr.status) ? await api('GET', `/trips/${tr.id}/requests`) : []; out.push(tripCard(tr, reqs)); }
+  view(`${back()}<h2>${t('mytrips')}</h2>${out.join('') || `<div class="card">${t('empty')}</div>`}`);
+  if (S.sb) {
+    S.sbSub = S.sb.channel('rider-orders-' + S.user.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => tripsView())
+      .subscribe();
+  }
+}
+function tripCard(tr, reqs) {
+  const live = ['scheduled', 'started', 'ongoing'].includes(tr.status);
+  return `<div class="card"><div class="row"><b>${esc(tr.src.name)} → ${esc(tr.dst.name)}</b><span class="pill ${tr.status === 'completed' ? '' : 'w'}">${st(tr.status)}</span></div>
+  <div class="muted">🕒 ${new Date(tr.depart_at).toLocaleString(lang === 'hi' ? 'hi-IN' : 'en-IN', { dateStyle: 'medium', timeStyle: 'short' })} • ${t('seats')} ${tr.seats_left}/${tr.seats} • 📦 ${tr.parcel_left}/${tr.parcel_kg} kg</div>
+  ${reqs.filter((o) => !['cancelled', 'rejected'].includes(o.status)).map((o) => `<div class="card"><div class="row"><b>${o.kind === 'ride' ? '🧍' : '📦'} ${esc(o.passenger.name)} ${o.passenger.rating ? '⭐' + o.passenger.rating : ''}</b><span class="pill">${st(o.status)}</span></div>
+    <div class="muted">${esc(o.pickup.name)} → ${esc(o.drop.name)} • ${o.distance_km} km • ${rs(o.fare - (o.rfee || 0))} ${o.kind === 'parcel' ? '• ' + esc(o.parcel_type) + ' ' + o.weight_kg + 'kg → ' + esc(o.receiver_name) : ''}</div>
+    ${o.status === 'requested' ? `<button class="btn sm" onclick="respond(${o.id},true)">${t('accept')}</button><button class="btn red sm" onclick="respond(${o.id},false)">${t('reject')}</button>` : ''}
+    ${o.status === 'accepted' && ['started', 'ongoing'].includes(tr.status) ? `<button class="btn sm" onclick="pickup(${o.id})">🔑 ${t('pickup')}</button>` : ''}
+    ${o.status === 'ongoing' ? `<button class="btn sm" onclick="deliver(${o.id},'${o.kind}')">✔ ${t('deliver')}</button>` : ''}
+    ${['accepted', 'ongoing'].includes(o.status) ? `<button class="btn alt sm" onclick="chatView(${o.id})">💬</button>` : ''}</div>`).join('')}
+  ${live && tr.status === 'scheduled' ? `<button class="btn sm" onclick="tripStatus(${tr.id},'started')">▶ ${t('start')}</button><button class="btn red sm" onclick="tripStatus(${tr.id},'cancelled')">${t('cancel')}</button>` : ''}
+  ${['started', 'ongoing'].includes(tr.status) ? `<button class="btn alt sm" onclick="toggleShare(${tr.id})">${S.sharing === tr.id ? '⏹ ' + t('stopshare') : '📡 ' + t('shareloc')}</button><button class="btn sm" onclick="tripStatus(${tr.id},'completed')">🏁 ${t('done')}</button>` : ''}</div>`;
+}
+async function respond(id, accept) { await api('POST', `/orders/${id}/respond`, { accept }); tripsView(); }
+async function pickup(id) { const otp = prompt(t('pickup')); if (otp) { await api('POST', `/orders/${id}/pickup`, { otp }); tripsView(); } }
+async function deliver(id, kind) { const otp = kind === 'parcel' ? prompt(t('dcode')) : undefined; if (kind === 'parcel' && !otp) return; await api('POST', `/orders/${id}/deliver`, { otp }); tripsView(); }
+async function tripStatus(id, status) { if (status === 'cancelled' && !confirm(t('cancel') + '?')) return; await api('POST', `/trips/${id}/status`, { status }); if (status === 'started') startShare(id); if (['completed', 'cancelled'].includes(status)) stopShare(); tripsView(); }
+function startShare(id) {
+  stopShare(); S.sharing = id; let last = 0;
+  S.watch = navigator.geolocation.watchPosition((p) => { if (Date.now() - last < 8000) return; last = Date.now(); api('POST', `/trips/${id}/location`, { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => {}); }, () => toast(t('locneed')), { enableHighAccuracy: true, maximumAge: 5000 });
+}
+function stopShare() { if (S.watch != null) navigator.geolocation.clearWatch(S.watch); S.watch = null; S.sharing = null; }
+function toggleShare(id) { S.sharing === id ? stopShare() : startShare(id); tripsView(); }
+async function earnView() {
+  const e = await api('GET', '/earnings');
+  view(`${back()}<h2>${t('earn')}</h2><div class="card"><div class="row"><span>${t('trips')}</span><b>${e.trips}</b></div><div class="row"><span>${t('gross')}</span><b>${rs(e.gross)}</b></div><div class="row"><span>${t('fee')}</span><b>-${rs(e.platform_fee)}</b></div><div class="row"><span>${t('net')}</span><span class="price">${rs(e.net)}</span></div><div class="row muted"><span>${t('dues')}</span><span>${rs(e.cash_dues)}</span></div></div>
+  ${e.rows.map((r) => `<div class="card row"><span>${r.kind === 'ride' ? '🏍' : '📦'} ${esc(r.pickup_name)} → ${esc(r.drop_name)}</span><b>${rs(r.fare - r.rfee)}</b></div>`).join('')}`);
+}
+
+// ---------- shared live-trip link (public, consent-based) ----------
+async function trackShared(token) {
+  try {
+    const d = await (await fetch('/api/share/' + encodeURIComponent(token))).json(); if (d.error) throw 0;
+    view(`<div class="card"><h2>📍 ${esc(d.rider)} • ${esc(d.reg_no)}</h2><p>${esc(d.src)} → ${esc(d.dst)}</p><div id="map"></div><p class="muted">${esc(d.status)} ${d.ts ? new Date(d.ts).toLocaleTimeString() : ''}</p></div>`);
+    if (d.lat != null) { await loadLeaflet(); const m = window.L.map('map').setView([d.lat, d.lng], 14); tile(m); window.L.marker([d.lat, d.lng]).addTo(m); }
+    setTimeout(() => trackShared(token), 15000);
+  } catch { view(`<div class="card">Link expired.</div>`); }
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+const tk = new URLSearchParams(location.search).get('track');
+document.documentElement.lang = lang; $('#lg').textContent = lang === 'hi' ? 'EN' : 'हिं';
+tk ? trackShared(tk) : boot();
+</script>
+</body>
+</html>
