@@ -1,5 +1,5 @@
--- Optional SQL updates for RuralRide + Supabase
--- Run this in Supabase SQL Editor if needed.
+-- RuralRide Supabase Migration & Security Hardening
+-- Run this in Supabase SQL Editor: https://supabase.com/dashboard/project/zvqahvnumsxctdqiafzh/sql/new
 
 -- 1. Notifications table (for persistent in-app alerts alongside Realtime/SSE)
 CREATE TABLE IF NOT EXISTS public.notifications (
@@ -19,15 +19,81 @@ DROP POLICY IF EXISTS "Users can view their own notifications" ON public.notific
 CREATE POLICY "Users can view their own notifications"
   ON public.notifications FOR SELECT
   TO authenticated
-  USING (auth.uid() = user_id);
+  USING ((select auth.uid()) = user_id);
 
 DROP POLICY IF EXISTS "Users can mark their notifications read" ON public.notifications;
 CREATE POLICY "Users can mark their notifications read"
   ON public.notifications FOR UPDATE
   TO authenticated
-  USING (auth.uid() = user_id);
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
 
--- 2. Fix GoTrue NULL string scan issue on manually seeded auth.users rows
+-- 2. Add RLS policies for reviews, incidents, disputes, payments
+DROP POLICY IF EXISTS "Reviews viewable by authenticated" ON public.reviews;
+CREATE POLICY "Reviews viewable by authenticated"
+  ON public.reviews FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Users can create own reviews" ON public.reviews;
+CREATE POLICY "Users can create own reviews"
+  ON public.reviews FOR INSERT
+  TO authenticated
+  WITH CHECK ((select auth.uid()) = from_id);
+
+DROP POLICY IF EXISTS "Users can view own incidents" ON public.incidents;
+CREATE POLICY "Users can view own incidents"
+  ON public.incidents FOR SELECT
+  TO authenticated
+  USING ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "Users can create own incidents" ON public.incidents;
+CREATE POLICY "Users can create own incidents"
+  ON public.incidents FOR INSERT
+  TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "Users can view own disputes" ON public.disputes;
+CREATE POLICY "Users can view own disputes"
+  ON public.disputes FOR SELECT
+  TO authenticated
+  USING ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "Users can create own disputes" ON public.disputes;
+CREATE POLICY "Users can create own disputes"
+  ON public.disputes FOR INSERT
+  TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "Users can view own payments" ON public.payments;
+CREATE POLICY "Users can view own payments"
+  ON public.payments FOR SELECT
+  TO authenticated
+  USING ((select auth.uid()) = user_id);
+
+-- 3. Harden handle_new_user trigger function search_path and revoke public RPC execute
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  INSERT INTO public.profiles (id, phone, role)
+  VALUES (
+    NEW.id,
+    NEW.phone,
+    COALESCE(NEW.raw_user_meta_data->>'role', 'passenger')
+  )
+  ON CONFLICT (id) DO UPDATE
+  SET phone = EXCLUDED.phone;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+
+-- 4. Fix GoTrue NULL string scan issue on manually seeded auth.users rows
 UPDATE auth.users
 SET
   confirmation_token = COALESCE(confirmation_token, ''),
@@ -47,24 +113,8 @@ WHERE confirmation_token IS NULL
    OR phone_change_token IS NULL
    OR reauthentication_token IS NULL;
 
--- 3. Ensure Realtime publication includes trips, orders, messages, notifications
-DO $$
-BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.trips;
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
-DO $$
-BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
-DO $$
-BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.messages;
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
-DO $$
-BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
+-- 5. Ensure Realtime publication includes trips, orders, messages, notifications
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.trips; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.orders; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.messages; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
